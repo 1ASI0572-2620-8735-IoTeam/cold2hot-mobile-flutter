@@ -6,6 +6,9 @@ enum ThermalStatus { optimal, warning, breach }
 
 enum LockStatus { locked, unlocked }
 
+/// Cómo está conectada la app a la SmartBox.
+enum BoxLink { bluetooth, internet, simulator }
+
 /// Prueba de la Peltier enviada a la SmartBox real por BLE.
 enum HardwareTestMode { off, cold, hot }
 
@@ -116,6 +119,10 @@ class TelemetryPacket {
   final int rssi;
   final DateTime timestamp;
   final bool isSimulated;
+  /// Etapa que reporta el firmware: libre, cargando, en_ruta, desbloqueada (null en el simulador).
+  final String? boxStage;
+  /// Peltier según el firmware: off, enfriando, calentando (null en el simulador).
+  final String? peltier;
 
   const TelemetryPacket({
     required this.smartBoxId,
@@ -128,6 +135,8 @@ class TelemetryPacket {
     required this.rssi,
     required this.timestamp,
     this.isSimulated = false,
+    this.boxStage,
+    this.peltier,
   });
 }
 
@@ -374,6 +383,8 @@ class RemoteBoxState {
   final bool lidOpen;
   final bool packagePresent;
   final bool locked;
+  final String? stage;
+  final String? peltier;
 
   const RemoteBoxState({
     required this.online,
@@ -381,6 +392,8 @@ class RemoteBoxState {
     this.lidOpen = false,
     this.packagePresent = false,
     this.locked = false,
+    this.stage,
+    this.peltier,
   });
 
   factory RemoteBoxState.fromJson(Map<String, dynamic> json) {
@@ -392,6 +405,8 @@ class RemoteBoxState {
       lidOpen: s['lidOpen'] == true,
       packagePresent: s['packagePresent'] == true,
       locked: s['locked'] == true,
+      stage: s['state']?.toString(),
+      peltier: s['peltier']?.toString(),
     );
   }
 }

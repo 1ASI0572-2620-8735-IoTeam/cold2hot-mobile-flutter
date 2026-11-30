@@ -45,6 +45,10 @@ class AppState extends ChangeNotifier {
   HardwareTestMode _hardwareTest = HardwareTestMode.off;
   bool _sendingHardwareCommand = false;
   bool _remoteOnline = false;
+  String? _boxStage;
+  String? _boxPeltier;
+  /// OTP que el backend ya aceptó para este pedido; un reintento solo lo reenvía a la caja.
+  String? _authorizedOtp;
 
   Timer? _syncTimer;
   Timer? _livePollTimer;
@@ -87,6 +91,21 @@ class AppState extends ChangeNotifier {
   /// La prueba de Peltier aplica a una SmartBox física, por Bluetooth o por internet.
   bool get canRunHardwareTest =>
       _connectedDevice != null && (isBleHardware || _remoteOnline);
+
+  /// Etapa real de la caja (libre, cargando, en_ruta, desbloqueada); null si no hay caja física.
+  String? get boxStage => canRunHardwareTest ? _boxStage : null;
+  String? get boxPeltier => canRunHardwareTest ? _boxPeltier : null;
+
+  /// El firmware solo acepta la prueba de Peltier con la caja libre (sin un pedido cargado).
+  bool get peltierTestAllowed =>
+      canRunHardwareTest && (_boxStage == null || _boxStage == 'libre');
+
+  /// Cómo está conectada la app a la caja.
+  BoxLink get boxLink => isBleHardware
+      ? BoxLink.bluetooth
+      : _remoteOnline
+          ? BoxLink.internet
+          : BoxLink.simulator;
 
   AppState({this.enablePlatformPlugins = true}) {
     offlineQueue = OfflineSyncQueue(persistToDisk: enablePlatformPlugins);
@@ -327,6 +346,9 @@ class AppState extends ChangeNotifier {
     _connectedDevice = null;
     _pendingEvidenceDataUrl = null;
     _otpAttempts = 0;
+    _authorizedOtp = null;
+    _boxStage = null;
+    _boxPeltier = null;
     notifyListeners();
   }
 
@@ -345,6 +367,9 @@ class AppState extends ChangeNotifier {
     final boxId = _currentOrder?.smartBoxId;
     _hardwareTest = HardwareTestMode.off;
     _remoteOnline = false;
+    _authorizedOtp = null;
+    _boxStage = null;
+    _boxPeltier = null;
     unawaited(() async {
       // No dejar la Peltier encendida al salir del flujo
       if (stopRemotely && boxId != null) {
@@ -422,6 +447,8 @@ class AppState extends ChangeNotifier {
           packagePresent: live.packagePresent,
           rssi: _lastRssi,
           timestamp: DateTime.now(),
+          boxStage: live.stage,
+          peltier: live.peltier,
         ),
       );
     } else if (changed) {
@@ -456,6 +483,10 @@ class AppState extends ChangeNotifier {
     if (order == null) return;
     // Con la caja real en línea por internet, los datos del simulador no se mezclan con los reales
     if (packet.isSimulated && _remoteOnline) return;
+    if (!packet.isSimulated) {
+      _boxStage = packet.boxStage ?? _boxStage;
+      _boxPeltier = packet.peltier ?? _boxPeltier;
+    }
 
     final prev = order.currentTemp;
     final nextHistory = List<TelemetryPoint>.from(order.history)
@@ -509,30 +540,59 @@ class AppState extends ChangeNotifier {
       );
     }
 
-    final res = await _api.validateOtpAndUnlock(
-      orderId: order.cleanOrderId,
-      smartBoxId: order.smartBoxId,
-      otpCode: otpCode,
-      expectedDemoOtp: order.expectedOtp,
-    );
+    final code = otpCode.trim().replaceAll(' ', '');
+    final realBox = isBleHardware || _remoteOnline;
 
-    if (res.success) {
-      await gateway.writeSolenoidUnlock(otpCode);
-      // Sin Bluetooth, el OTP ya validado llega a la caja por internet; ella lo vuelve a comprobar
-      if (!isBleHardware && _remoteOnline) {
-        await _api.sendBoxCommand(order.smartBoxId, 'otp $otpCode');
-      }
-      _currentOrder = order.copyWith(
-        lockStatus: LockStatus.unlocked,
-        lidOpen: false,
-      );
-      _currentStep = DeliveryStep.boxUnlocked;
-      notifyListeners();
-    } else {
+    // 1. El backend valida el OTP (US07). Si ya lo aceptó y la caja no respondió, solo se reenvía.
+    final res = realBox && _authorizedOtp == code
+        ? const ApiResponse<void>(success: true, fromBackend: true)
+        : await _api.validateOtpAndUnlock(
+            orderId: order.cleanOrderId,
+            smartBoxId: order.smartBoxId,
+            otpCode: code,
+            expectedDemoOtp: order.expectedOtp,
+          );
+    if (!res.success) {
       _otpAttempts++;
       notifyListeners();
+      return res;
     }
+
+    // 2. La caja libera el cerrojo: por Bluetooth o por internet, y confirma con su estado real
+    if (realBox) {
+      _authorizedOtp = code;
+      final sent = isBleHardware
+          ? await gateway.writeSolenoidUnlock(code)
+          : await _api.sendBoxCommand(order.smartBoxId, 'otp $code');
+      final opened = sent && await _waitForBoxUnlock();
+      if (!opened) {
+        return ApiResponse(
+          success: false,
+          fromBackend: true,
+          message: strings.unlockNotConfirmed,
+        );
+      }
+    } else {
+      await gateway.writeSolenoidUnlock(code);
+    }
+
+    _authorizedOtp = null;
+    _currentOrder = (_currentOrder ?? order).copyWith(
+      lockStatus: LockStatus.unlocked,
+    );
+    _currentStep = DeliveryStep.boxUnlocked;
+    notifyListeners();
     return res;
+  }
+
+  /// Espera a que la caja reporte el cerrojo liberado (BLE notifica al instante; por internet, ~3-6 s).
+  Future<bool> _waitForBoxUnlock({Duration timeout = const Duration(seconds: 20)}) async {
+    final deadline = DateTime.now().add(timeout);
+    while (DateTime.now().isBefore(deadline)) {
+      if (_currentOrder?.lockStatus == LockStatus.unlocked) return true;
+      await Future.delayed(const Duration(milliseconds: 500));
+    }
+    return _currentOrder?.lockStatus == LockStatus.unlocked;
   }
 
   void proceedToCameraStep() {

@@ -525,7 +525,13 @@ class _ActiveDeliveryScreenState extends State<ActiveDeliveryScreen> {
         ),
         const SizedBox(height: 14),
 
-        // Prueba de Peltier en la SmartBox física (BLE)
+        // Estado real de la caja (Bluetooth o internet)
+        if (widget.appState.canRunHardwareTest) ...[
+          _buildBoxStatusCard(context, order),
+          const SizedBox(height: 14),
+        ],
+
+        // Prueba de Peltier en la SmartBox física (BLE o internet)
         if (widget.appState.canRunHardwareTest) ...[
           _buildPeltierTestCard(context, order),
           const SizedBox(height: 14),
@@ -606,6 +612,89 @@ class _ActiveDeliveryScreenState extends State<ActiveDeliveryScreen> {
     );
   }
 
+  Widget _buildBoxStatusCard(BuildContext context, DeliveryOrder order) {
+    final s = widget.appState.strings;
+    final app = widget.appState;
+    final link = app.boxLink;
+
+    Widget row(String label, String value, {Color? color}) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 5),
+          child: Row(
+            children: [
+              Text(label, style: Theme.of(context).textTheme.bodySmall),
+              const Spacer(),
+              Text(
+                value,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: color ?? AppColors.ink,
+                ),
+              ),
+            ],
+          ),
+        );
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.inventory_2_outlined, color: AppColors.ink2),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    s.boxStatusTitle,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(fontSize: 14.5),
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: link == BoxLink.bluetooth ? AppColors.coldSoft : AppColors.okSoft,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        link == BoxLink.bluetooth ? Icons.bluetooth_connected_rounded : Icons.wifi_rounded,
+                        size: 14,
+                        color: link == BoxLink.bluetooth ? AppColors.coldStrong : AppColors.okStrong,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        s.boxLinkLabel(link),
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: link == BoxLink.bluetooth ? AppColors.coldStrong : AppColors.okStrong,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            row(s.stageLabel, s.boxStageLabel(app.boxStage)),
+            row(
+              s.lockLabel,
+              order.lockStatus == LockStatus.locked ? 'Cerrado' : 'Abierto',
+              color: order.lockStatus == LockStatus.locked ? AppColors.okStrong : AppColors.hotStrong,
+            ),
+            row(s.lidLabel, order.lidOpen ? s.lidOpenLabel : s.lidClosedLabel),
+            row(s.packageLabel, order.packagePresent ? s.packageYes : s.packageNo),
+            row('Peltier', s.boxPeltierLabel(app.boxPeltier)),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildPeltierTestCard(BuildContext context, DeliveryOrder order) {
     final s = widget.appState.strings;
     final app = widget.appState;
@@ -642,7 +731,7 @@ class _ActiveDeliveryScreenState extends State<ActiveDeliveryScreen> {
             side: BorderSide(color: color),
             padding: const EdgeInsets.symmetric(vertical: 12),
           ),
-          onPressed: busy ? null : () => run(mode),
+          onPressed: busy || !app.peltierTestAllowed ? null : () => run(mode),
           icon: Icon(icon, size: 18),
           label: Text(label, overflow: TextOverflow.ellipsis),
         ),
@@ -717,7 +806,7 @@ class _ActiveDeliveryScreenState extends State<ActiveDeliveryScreen> {
             ),
             const SizedBox(height: 4),
             Text(
-              s.peltierTestNote,
+              app.peltierTestAllowed ? s.peltierTestNote : s.peltierTestBusy,
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
