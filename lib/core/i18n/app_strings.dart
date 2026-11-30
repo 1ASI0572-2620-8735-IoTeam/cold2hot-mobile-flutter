@@ -115,6 +115,38 @@ class AppStrings {
   String get peltierTestError => isEs
       ? 'No se pudo enviar el comando a la SmartBox.'
       : 'Could not send the command to the SmartBox.';
+  String get peltierTestBusy => isEs
+      ? 'La caja tiene un pedido cargado: la Peltier la controla el despacho.'
+      : 'The box has an order loaded: the dispatch controls the Peltier.';
+  String get unlockNotConfirmed => isEs
+      ? 'El código es válido, pero la caja no confirmó la apertura. Revisa que esté conectada y vuelve a intentar con el mismo código.'
+      : 'The code is valid, but the box did not confirm it opened. Check the connection and retry with the same code.';
+  String get boxStatusTitle => isEs ? 'Estado de la SmartBox' : 'SmartBox status';
+  String boxLinkLabel(BoxLink link) => switch (link) {
+        BoxLink.bluetooth => isEs ? 'Bluetooth' : 'Bluetooth',
+        BoxLink.internet => isEs ? 'Internet' : 'Internet',
+        BoxLink.simulator => isEs ? 'Simulador' : 'Simulator',
+      };
+  String boxStageLabel(String? stage) => switch (stage) {
+        'cargando' => isEs ? 'Esperando el pedido' : 'Waiting for the order',
+        'en_ruta' => isEs ? 'Bloqueada en ruta' : 'Locked in transit',
+        'desbloqueada' => isEs ? 'Desbloqueada con OTP' : 'Unlocked with OTP',
+        'libre' => isEs ? 'Libre (sin pedido)' : 'Free (no order)',
+        _ => isEs ? 'Sin datos' : 'No data',
+      };
+  String boxPeltierLabel(String? p) => switch (p) {
+        'enfriando' => isEs ? 'Enfriando' : 'Cooling',
+        'calentando' => isEs ? 'Calentando' : 'Heating',
+        _ => isEs ? 'Apagada' : 'Off',
+      };
+  String get lidLabel => isEs ? 'Tapa' : 'Lid';
+  String get packageLabel => isEs ? 'Paquete' : 'Package';
+  String get stageLabel => isEs ? 'Etapa' : 'Stage';
+  String get linkLabel => isEs ? 'Conexión' : 'Link';
+  String get lidOpenLabel => isEs ? 'Abierta' : 'Open';
+  String get lidClosedLabel => isEs ? 'Cerrada' : 'Closed';
+  String get packageYes => isEs ? 'Detectado' : 'Detected';
+  String get packageNo => isEs ? 'No detectado' : 'Not detected';
   String get alertLidOpenTitle =>
       isEs ? 'Advertencia: Tapa abierta en ruta' : 'Warning: Lid opened in transit';
   String get alertTamperTitle =>

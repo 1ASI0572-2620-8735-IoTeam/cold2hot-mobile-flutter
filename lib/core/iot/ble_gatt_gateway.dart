@@ -184,17 +184,24 @@ class BleGattGateway {
     }
   }
 
-  Future<void> writeSolenoidUnlock(String otpCode) async {
-    _simLock = LockStatus.unlocked;
-    if (_commandChar != null) {
-      try {
-        await _commandChar!.write(
-          utf8.encode(jsonEncode({'cmd': 'UNLOCK', 'code': otpCode})),
-          withoutResponse: false,
-        );
-      } catch (_) {}
+  /// Envía el OTP ya validado por el backend. Con una SmartBox física la caja lo vuelve a comprobar
+  /// y confirma la apertura en su siguiente notificación; en el simulador se abre al instante.
+  Future<bool> writeSolenoidUnlock(String otpCode) async {
+    final chr = _commandChar;
+    if (chr == null) {
+      _simLock = LockStatus.unlocked;
+      _emitCurrentSimPacket();
+      return true;
     }
-    _emitCurrentSimPacket();
+    try {
+      await chr.write(
+        utf8.encode(jsonEncode({'cmd': 'UNLOCK', 'code': otpCode})),
+        withoutResponse: false,
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   /// true cuando hay una SmartBox física conectada con la característica de comandos.
@@ -278,6 +285,8 @@ class BleGattGateway {
         rssi: device.rssi,
         timestamp: DateTime.now(),
         isSimulated: false,
+        boxStage: map['state']?.toString(),
+        peltier: map['peltier']?.toString(),
       );
     } catch (_) {
       return null;
