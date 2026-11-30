@@ -43,6 +43,42 @@ class ApiService {
 
   static const Duration _timeout = Duration(seconds: 15);
 
+  /// GET /api/v1/containers/smartboxes/{boxId}/live
+  /// Último estado que el ESP32 reportó por internet; null si no hay respuesta.
+  Future<RemoteBoxState?> fetchLiveState(String boxId) async {
+    if (offlineDemoOnly) return null;
+    try {
+      final res = await http
+          .get(
+            Uri.parse('$baseUrl/containers/smartboxes/${Uri.encodeComponent(boxId)}/live'),
+            headers: _headers,
+          )
+          .timeout(_timeout);
+      if (res.statusCode != 200) return null;
+      return RemoteBoxState.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// POST /api/v1/containers/smartboxes/{boxId}/commands
+  /// Orden en texto para el ESP32 (`peltier frio 0`, `otp 482913`...). La caja la recoge en ~3 s.
+  Future<bool> sendBoxCommand(String boxId, String command) async {
+    if (offlineDemoOnly) return false;
+    try {
+      final res = await http
+          .post(
+            Uri.parse('$baseUrl/containers/smartboxes/${Uri.encodeComponent(boxId)}/commands'),
+            headers: _headers,
+            body: jsonEncode({'command': command}),
+          )
+          .timeout(_timeout);
+      return res.statusCode == 201;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<bool> checkHealth() async {
     try {
       final rootUrl = baseUrl.replaceFirst(RegExp(r'/api/v1/?$'), '');

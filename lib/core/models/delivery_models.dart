@@ -366,6 +366,36 @@ class DeliveryOrder {
   }
 }
 
+/// Estado de la SmartBox reportado por internet
+/// (`GET /api/v1/containers/smartboxes/{boxId}/live`): el ESP32 lo envía cada 3 s.
+class RemoteBoxState {
+  final bool online;
+  final double? temperature;
+  final bool lidOpen;
+  final bool packagePresent;
+  final bool locked;
+
+  const RemoteBoxState({
+    required this.online,
+    this.temperature,
+    this.lidOpen = false,
+    this.packagePresent = false,
+    this.locked = false,
+  });
+
+  factory RemoteBoxState.fromJson(Map<String, dynamic> json) {
+    final raw = json['state'];
+    final s = raw is Map ? raw.cast<String, dynamic>() : const <String, dynamic>{};
+    return RemoteBoxState(
+      online: json['online'] == true,
+      temperature: (s['temperature'] as num?)?.toDouble(),
+      lidOpen: s['lidOpen'] == true,
+      packagePresent: s['packagePresent'] == true,
+      locked: s['locked'] == true,
+    );
+  }
+}
+
 class BleDeviceInfo {
   final String id;
   final String name;
