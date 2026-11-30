@@ -197,6 +197,23 @@ class BleGattGateway {
     _emitCurrentSimPacket();
   }
 
+  /// true cuando hay una SmartBox física conectada con la característica de comandos.
+  bool get hasHardwareLink => _commandChar != null;
+
+  /// Envía un comando de texto plano a la SmartBox: el firmware lo procesa igual que una línea
+  /// del monitor serie (p. ej. `peltier frio 0`, `peltier off`, `estado`).
+  /// Devuelve false en modo simulador o si la escritura falla.
+  Future<bool> writeTextCommand(String command) async {
+    final chr = _commandChar;
+    if (chr == null) return false;
+    try {
+      await chr.write(utf8.encode(command), withoutResponse: false);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   void injectSimulatedTelemetry({
     double? temperature,
     bool? lidOpen,

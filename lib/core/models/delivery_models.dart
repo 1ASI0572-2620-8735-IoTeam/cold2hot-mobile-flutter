@@ -6,6 +6,9 @@ enum ThermalStatus { optimal, warning, breach }
 
 enum LockStatus { locked, unlocked }
 
+/// Prueba de la Peltier enviada a la SmartBox real por BLE.
+enum HardwareTestMode { off, cold, hot }
+
 enum TamperAlertLevel { none, lidOpen, unauthorizedAccess }
 
 enum AppLanguage { es, en }

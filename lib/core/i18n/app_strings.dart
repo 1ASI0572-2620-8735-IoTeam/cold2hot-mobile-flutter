@@ -93,6 +93,25 @@ class AppStrings {
   String get bleLinkLabel => isEs ? 'Enlace BLE' : 'BLE Link';
   String get simulatorTitle =>
       isEs ? 'Laboratorio ciberfísico (ESP32)' : 'Cyber-physical lab (ESP32)';
+  String get peltierTestTitle => isEs ? 'Prueba de Peltier' : 'Peltier test';
+  String get peltierTestSub => isEs
+      ? 'Enciende frío o calor en la SmartBox real por Bluetooth'
+      : 'Turn on cooling or heating on the real SmartBox over Bluetooth';
+  String get peltierTestCold => isEs ? 'Probar frío' : 'Test cooling';
+  String get peltierTestHot => isEs ? 'Probar calor' : 'Test heating';
+  String get peltierTestOff => isEs ? 'Apagar' : 'Turn off';
+  String get peltierLastCommand => isEs ? 'Último comando' : 'Last command';
+  String peltierModeLabel(HardwareTestMode mode) => switch (mode) {
+        HardwareTestMode.cold => isEs ? 'Enfriar' : 'Cool',
+        HardwareTestMode.hot => isEs ? 'Calentar hasta 45 °C' : 'Heat up to 45 °C',
+        HardwareTestMode.off => isEs ? 'Apagada' : 'Off',
+      };
+  String get peltierTestNote => isEs
+      ? 'Solo funciona con la caja libre, sin un pedido cargado. Monta el disipador y el ventilador antes de probar.'
+      : 'Only works while the box is free, with no order loaded. Mount the heatsink and fan before testing.';
+  String get peltierTestError => isEs
+      ? 'No se pudo enviar el comando a la SmartBox.'
+      : 'Could not send the command to the SmartBox.';
   String get alertLidOpenTitle =>
       isEs ? 'Advertencia: Tapa abierta en ruta' : 'Warning: Lid opened in transit';
   String get alertTamperTitle =>

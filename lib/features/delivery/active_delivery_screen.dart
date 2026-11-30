@@ -525,6 +525,12 @@ class _ActiveDeliveryScreenState extends State<ActiveDeliveryScreen> {
         ),
         const SizedBox(height: 14),
 
+        // Prueba de Peltier en la SmartBox física (BLE)
+        if (widget.appState.canRunHardwareTest) ...[
+          _buildPeltierTestCard(context, order),
+          const SizedBox(height: 14),
+        ],
+
         // Laboratorio Simulador ESP32
         Card(
           child: ExpansionTile(
@@ -596,6 +602,126 @@ class _ActiveDeliveryScreenState extends State<ActiveDeliveryScreen> {
           label: Text(s.arriveAndUnlock),
         ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildPeltierTestCard(BuildContext context, DeliveryOrder order) {
+    final s = widget.appState.strings;
+    final app = widget.appState;
+    final busy = app.sendingHardwareCommand;
+    final current = app.hardwareTest;
+    final tint = switch (current) {
+      HardwareTestMode.cold => AppColors.coldStrong,
+      HardwareTestMode.hot => AppColors.hotStrong,
+      HardwareTestMode.off => AppColors.muted,
+    };
+
+    Future<void> run(HardwareTestMode mode) async {
+      final ok = await app.runPeltierTest(mode);
+      if (!ok && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(s.peltierTestError)),
+        );
+      }
+    }
+
+    Widget modeButton({
+      required HardwareTestMode mode,
+      required IconData icon,
+      required String label,
+      required Color color,
+    }) {
+      final selected = current == mode;
+      return Expanded(
+        child: OutlinedButton.icon(
+          key: Key('peltier_test_${mode.name}'),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: selected ? Colors.white : color,
+            backgroundColor: selected ? color : null,
+            side: BorderSide(color: color),
+            padding: const EdgeInsets.symmetric(vertical: 12),
+          ),
+          onPressed: busy ? null : () => run(mode),
+          icon: Icon(icon, size: 18),
+          label: Text(label, overflow: TextOverflow.ellipsis),
+        ),
+      );
+    }
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.thermostat_rounded, color: AppColors.ink2),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        s.peltierTestTitle,
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                              fontSize: 14.5,
+                            ),
+                      ),
+                      Text(
+                        s.peltierTestSub,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+                Text(
+                  '${order.currentTemp.toStringAsFixed(1)}°C',
+                  style: AppTheme.displayNum(fontSize: 22, color: tint),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                modeButton(
+                  mode: HardwareTestMode.cold,
+                  icon: Icons.ac_unit_rounded,
+                  label: s.peltierTestCold,
+                  color: AppColors.coldStrong,
+                ),
+                const SizedBox(width: 8),
+                modeButton(
+                  mode: HardwareTestMode.hot,
+                  icon: Icons.local_fire_department_rounded,
+                  label: s.peltierTestHot,
+                  color: AppColors.hotStrong,
+                ),
+                const SizedBox(width: 8),
+                modeButton(
+                  mode: HardwareTestMode.off,
+                  icon: Icons.power_settings_new_rounded,
+                  label: s.peltierTestOff,
+                  color: AppColors.ink2,
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Text(
+              '${s.peltierLastCommand}: ${s.peltierModeLabel(current)}',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: tint,
+                    fontWeight: FontWeight.w600,
+                  ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              s.peltierTestNote,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        ),
       ),
     );
   }
