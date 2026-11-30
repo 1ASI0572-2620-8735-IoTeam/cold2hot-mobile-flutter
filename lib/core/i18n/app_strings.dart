@@ -128,9 +128,9 @@ class AppStrings {
         BoxLink.simulator => isEs ? 'Simulador' : 'Simulator',
       };
   String boxStageLabel(String? stage) => switch (stage) {
-        'cargando' => isEs ? 'Esperando el pedido' : 'Waiting for the order',
-        'en_ruta' => isEs ? 'Bloqueada en ruta' : 'Locked in transit',
-        'desbloqueada' => isEs ? 'Desbloqueada con OTP' : 'Unlocked with OTP',
+        'cargando' => isEs ? 'Esperando la carga' : 'Waiting for the load',
+        'en_ruta' => isEs ? 'En ruta, cerrojo bloqueado' : 'In transit, lock engaged',
+        'desbloqueada' => isEs ? 'Cerrojo liberado con OTP' : 'Lock released with OTP',
         'libre' => isEs ? 'Libre (sin pedido)' : 'Free (no order)',
         _ => isEs ? 'Sin datos' : 'No data',
       };
@@ -140,13 +140,15 @@ class AppStrings {
         _ => isEs ? 'Apagada' : 'Off',
       };
   String get lidLabel => isEs ? 'Tapa' : 'Lid';
-  String get packageLabel => isEs ? 'Paquete' : 'Package';
+  String get packageLabel => isEs ? 'Carga' : 'Load';
+  String get lockLocked => isEs ? 'Bloqueado' : 'Locked';
+  String get lockReleased => isEs ? 'Liberado' : 'Released';
   String get stageLabel => isEs ? 'Etapa' : 'Stage';
   String get linkLabel => isEs ? 'Conexión' : 'Link';
   String get lidOpenLabel => isEs ? 'Abierta' : 'Open';
   String get lidClosedLabel => isEs ? 'Cerrada' : 'Closed';
-  String get packageYes => isEs ? 'Detectado' : 'Detected';
-  String get packageNo => isEs ? 'No detectado' : 'Not detected';
+  String get packageYes => isEs ? 'Detectada' : 'Detected';
+  String get packageNo => isEs ? 'Sin carga' : 'No load';
   String get alertLidOpenTitle =>
       isEs ? 'Advertencia: Tapa abierta en ruta' : 'Warning: Lid opened in transit';
   String get alertTamperTitle =>
