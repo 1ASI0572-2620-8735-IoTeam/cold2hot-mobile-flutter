@@ -670,7 +670,7 @@ class _ActiveDeliveryScreenState extends State<ActiveDeliveryScreen> {
                             ),
                       ),
                       Text(
-                        s.peltierTestSub,
+                        app.isBleHardware ? s.peltierTestSub : s.peltierTestSubRemote,
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                     ],

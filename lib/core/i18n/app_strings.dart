@@ -97,6 +97,9 @@ class AppStrings {
   String get peltierTestSub => isEs
       ? 'Enciende frío o calor en la SmartBox real por Bluetooth'
       : 'Turn on cooling or heating on the real SmartBox over Bluetooth';
+  String get peltierTestSubRemote => isEs
+      ? 'Caja en línea por internet · cada orden tarda unos 3 s'
+      : 'Box online over the internet · each command takes about 3 s';
   String get peltierTestCold => isEs ? 'Probar frío' : 'Test cooling';
   String get peltierTestHot => isEs ? 'Probar calor' : 'Test heating';
   String get peltierTestOff => isEs ? 'Apagar' : 'Turn off';

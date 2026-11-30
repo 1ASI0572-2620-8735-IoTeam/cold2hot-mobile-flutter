@@ -44,8 +44,10 @@ class AppState extends ChangeNotifier {
   String? _pendingEvidenceDataUrl;
   HardwareTestMode _hardwareTest = HardwareTestMode.off;
   bool _sendingHardwareCommand = false;
+  bool _remoteOnline = false;
 
   Timer? _syncTimer;
+  Timer? _livePollTimer;
   StreamSubscription<TelemetryPacket>? _bleSub;
   StreamSubscription<GeoPoint>? _gpsSub;
 
@@ -72,11 +74,19 @@ class AppState extends ChangeNotifier {
   HardwareTestMode get hardwareTest => _hardwareTest;
   bool get sendingHardwareCommand => _sendingHardwareCommand;
 
-  /// La prueba de Peltier solo aplica a una SmartBox física conectada por BLE.
-  bool get canRunHardwareTest =>
+  /// SmartBox física conectada por Bluetooth.
+  bool get isBleHardware =>
       _connectedDevice != null &&
       !_connectedDevice!.isSimulated &&
       gateway.hasHardwareLink;
+
+  /// La SmartBox real reporta su estado por internet (sincronizó con el backend hace menos de 15 s).
+  /// Permite usar la caja sin Bluetooth, por ejemplo desde el emulador.
+  bool get remoteOnline => _remoteOnline;
+
+  /// La prueba de Peltier aplica a una SmartBox física, por Bluetooth o por internet.
+  bool get canRunHardwareTest =>
+      _connectedDevice != null && (isBleHardware || _remoteOnline);
 
   AppState({this.enablePlatformPlugins = true}) {
     offlineQueue = OfflineSyncQueue(persistToDisk: enablePlatformPlugins);
@@ -327,13 +337,21 @@ class AppState extends ChangeNotifier {
 
   void cancelDeliveryFlow() {
     _stopSyncLoop();
+    _stopLivePoll();
     unawaited(_bleSub?.cancel());
     _bleSub = null;
     final stopTest = _hardwareTest != HardwareTestMode.off;
+    final stopRemotely = stopTest && !isBleHardware && _remoteOnline;
+    final boxId = _currentOrder?.smartBoxId;
     _hardwareTest = HardwareTestMode.off;
+    _remoteOnline = false;
     unawaited(() async {
       // No dejar la Peltier encendida al salir del flujo
-      if (stopTest) await gateway.writeTextCommand('peltier off');
+      if (stopRemotely && boxId != null) {
+        await _api.sendBoxCommand(boxId, 'peltier off');
+      } else if (stopTest) {
+        await gateway.writeTextCommand('peltier off');
+      }
       await gateway.disconnect();
     }());
     _currentOrder = null;
@@ -364,8 +382,51 @@ class AppState extends ChangeNotifier {
     unawaited(_bleSub?.cancel());
     _bleSub = gateway.telemetryStream.listen(_handleIncomingBlePacket);
     _startSyncLoop();
+    // Sin Bluetooth real (emulador, simulador), se usa la caja por internet si está en línea
+    if (device.isSimulated && enablePlatformPlugins) _startLivePoll();
     notifyListeners();
     return true;
+  }
+
+  void _startLivePoll() {
+    _livePollTimer?.cancel();
+    unawaited(_pollLiveState());
+    _livePollTimer = Timer.periodic(
+      const Duration(seconds: 3),
+      (_) => _pollLiveState(),
+    );
+  }
+
+  void _stopLivePoll() {
+    _livePollTimer?.cancel();
+    _livePollTimer = null;
+  }
+
+  Future<void> _pollLiveState() async {
+    final order = _currentOrder;
+    if (order == null) return;
+    final live = await _api.fetchLiveState(order.smartBoxId);
+    if (_currentOrder?.smartBoxId != order.smartBoxId) return;
+
+    final online = live?.online == true;
+    final changed = online != _remoteOnline;
+    _remoteOnline = online;
+    if (online) {
+      _handleIncomingBlePacket(
+        TelemetryPacket(
+          smartBoxId: order.smartBoxId,
+          temperature: live!.temperature ?? _currentOrder!.currentTemp,
+          batteryLevel: 100, // la caja va enchufada a la fuente
+          lockStatus: live.locked ? LockStatus.locked : LockStatus.unlocked,
+          lidOpen: live.lidOpen,
+          packagePresent: live.packagePresent,
+          rssi: _lastRssi,
+          timestamp: DateTime.now(),
+        ),
+      );
+    } else if (changed) {
+      notifyListeners();
+    }
   }
 
   /// Enciende frío, calor o apaga la Peltier de la SmartBox real (comando `peltier` del firmware).
@@ -380,7 +441,10 @@ class AppState extends ChangeNotifier {
       HardwareTestMode.hot => 'peltier calor 45',
       HardwareTestMode.off => 'peltier off',
     };
-    final ok = await gateway.writeTextCommand(command);
+    final order = _currentOrder;
+    final ok = isBleHardware
+        ? await gateway.writeTextCommand(command)
+        : (order != null && await _api.sendBoxCommand(order.smartBoxId, command));
     if (ok) _hardwareTest = mode;
     _sendingHardwareCommand = false;
     notifyListeners();
@@ -390,6 +454,8 @@ class AppState extends ChangeNotifier {
   void _handleIncomingBlePacket(TelemetryPacket packet) {
     final order = _currentOrder;
     if (order == null) return;
+    // Con la caja real en línea por internet, los datos del simulador no se mezclan con los reales
+    if (packet.isSimulated && _remoteOnline) return;
 
     final prev = order.currentTemp;
     final nextHistory = List<TelemetryPoint>.from(order.history)
@@ -452,6 +518,10 @@ class AppState extends ChangeNotifier {
 
     if (res.success) {
       await gateway.writeSolenoidUnlock(otpCode);
+      // Sin Bluetooth, el OTP ya validado llega a la caja por internet; ella lo vuelve a comprobar
+      if (!isBleHardware && _remoteOnline) {
+        await _api.sendBoxCommand(order.smartBoxId, 'otp $otpCode');
+      }
       _currentOrder = order.copyWith(
         lockStatus: LockStatus.unlocked,
         lidOpen: false,
@@ -654,7 +724,8 @@ class AppState extends ChangeNotifier {
     _syncTimer?.cancel();
     _syncTimer = Timer.periodic(const Duration(seconds: 15), (_) async {
       final order = _currentOrder;
-      if (order == null) return;
+      // Con la caja real en línea, ella misma envía su telemetría al backend
+      if (order == null || _remoteOnline) return;
       await _dispatchTelemetry(
         smartBoxId: order.smartBoxId,
         orderId: order.cleanOrderId,
@@ -672,6 +743,7 @@ class AppState extends ChangeNotifier {
   @override
   void dispose() {
     _stopSyncLoop();
+    _stopLivePoll();
     _bleSub?.cancel();
     _gpsSub?.cancel();
     gateway.dispose();
