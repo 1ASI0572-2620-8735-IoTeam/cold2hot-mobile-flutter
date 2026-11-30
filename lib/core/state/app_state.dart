@@ -42,6 +42,8 @@ class AppState extends ChangeNotifier {
   int _lastRssi = -54;
   int _otpAttempts = 0;
   String? _pendingEvidenceDataUrl;
+  HardwareTestMode _hardwareTest = HardwareTestMode.off;
+  bool _sendingHardwareCommand = false;
 
   Timer? _syncTimer;
   StreamSubscription<TelemetryPacket>? _bleSub;
@@ -67,6 +69,14 @@ class AppState extends ChangeNotifier {
   int get lastRssi => _lastRssi;
   int get otpAttempts => _otpAttempts;
   String? get pendingEvidenceDataUrl => _pendingEvidenceDataUrl;
+  HardwareTestMode get hardwareTest => _hardwareTest;
+  bool get sendingHardwareCommand => _sendingHardwareCommand;
+
+  /// La prueba de Peltier solo aplica a una SmartBox física conectada por BLE.
+  bool get canRunHardwareTest =>
+      _connectedDevice != null &&
+      !_connectedDevice!.isSimulated &&
+      gateway.hasHardwareLink;
 
   AppState({this.enablePlatformPlugins = true}) {
     offlineQueue = OfflineSyncQueue(persistToDisk: enablePlatformPlugins);
@@ -319,7 +329,13 @@ class AppState extends ChangeNotifier {
     _stopSyncLoop();
     unawaited(_bleSub?.cancel());
     _bleSub = null;
-    unawaited(gateway.disconnect());
+    final stopTest = _hardwareTest != HardwareTestMode.off;
+    _hardwareTest = HardwareTestMode.off;
+    unawaited(() async {
+      // No dejar la Peltier encendida al salir del flujo
+      if (stopTest) await gateway.writeTextCommand('peltier off');
+      await gateway.disconnect();
+    }());
     _currentOrder = null;
     _connectedDevice = null;
     _pendingEvidenceDataUrl = null;
@@ -350,6 +366,25 @@ class AppState extends ChangeNotifier {
     _startSyncLoop();
     notifyListeners();
     return true;
+  }
+
+  /// Enciende frío, calor o apaga la Peltier de la SmartBox real (comando `peltier` del firmware).
+  /// El firmware solo lo acepta con la caja libre, sin un pedido cargado.
+  Future<bool> runPeltierTest(HardwareTestMode mode) async {
+    if (!canRunHardwareTest || _sendingHardwareCommand) return false;
+    _sendingHardwareCommand = true;
+    notifyListeners();
+
+    final command = switch (mode) {
+      HardwareTestMode.cold => 'peltier frio 0',
+      HardwareTestMode.hot => 'peltier calor 45',
+      HardwareTestMode.off => 'peltier off',
+    };
+    final ok = await gateway.writeTextCommand(command);
+    if (ok) _hardwareTest = mode;
+    _sendingHardwareCommand = false;
+    notifyListeners();
+    return ok;
   }
 
   void _handleIncomingBlePacket(TelemetryPacket packet) {
